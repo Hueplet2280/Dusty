@@ -1,21 +1,20 @@
 
-name: Build Android APK
+name: Build YM Mod Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,16 +23,33 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
+      - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: Extract project
+        run: |
+          mkdir extracted
+          unzip -q YM-Mod-Android-0.7.1-source.zip -d extracted
+          PROJECT_DIR=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android project not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Prepare APK
+        run: |
+          mkdir -p result
+          find "$PROJECT_DIR" -name '*.apk' -exec cp {} result/ \;
+          test -n "$(find result -name '*.apk')"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: YM-Mod-Android-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: YM-Mod-Android-APK
+          path: result/*.apk
